@@ -1,0 +1,16 @@
+# Unrelated workspace files
+*.pptx
+
+# Duplicate / intermediate / raw frame sets
+player.html
+3dshow/
+cleaned_frames/
+
+# Generated video renders (reproducible via render_rover_animation.py)
+*.mp4
+
+# Python & OS artifacts
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db

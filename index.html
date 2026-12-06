@@ -1,0 +1,632 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Autonomous Rover — Scroll to Disassemble</title>
+  <style>
+    :root {
+      --bg: #07080a;
+      --card-bg: rgba(14, 16, 22, 0.75);
+      --card-border: rgba(255, 255, 255, 0.1);
+      --accent: #f59e0b;
+      --accent-glow: rgba(245, 158, 11, 0.3);
+      --text-main: #f3f4f6;
+      --text-muted: #9ca3af;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      background-color: var(--bg);
+      color: var(--text-main);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      overflow-x: hidden;
+      scroll-behavior: smooth;
+    }
+
+    /* Fixed Canvas Viewport (Apple Keynote Style) */
+    .viewport-container {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100vw;
+      height: 100vh;
+      z-index: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #07080a;
+    }
+
+    canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      object-fit: contain;
+    }
+
+    /* Ambient Spotlight Background */
+    .ambient-glow {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: 80vw;
+      height: 70vh;
+      background: radial-gradient(ellipse at center, rgba(245, 158, 11, 0.05) 0%, rgba(30, 35, 45, 0.02) 50%, transparent 75%);
+      pointer-events: none;
+      z-index: 2;
+    }
+
+    /* Floating UI Navigation & Header */
+    .header-hud {
+      position: fixed;
+      top: 24px;
+      left: 32px;
+      right: 32px;
+      z-index: 10;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      pointer-events: none;
+    }
+
+    .brand {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .badge {
+      display: inline-block;
+      align-self: flex-start;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--accent);
+      background: rgba(245, 158, 11, 0.1);
+      border: 1px solid rgba(245, 158, 11, 0.25);
+      padding: 3px 9px;
+      border-radius: 999px;
+    }
+
+    .title {
+      font-size: 18px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      color: #fff;
+    }
+
+    .status-hud {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--text-muted);
+      background: rgba(14, 16, 22, 0.6);
+      backdrop-filter: blur(12px);
+      border: 1px solid var(--card-border);
+      padding: 6px 14px;
+      border-radius: 20px;
+    }
+
+    .status-hud span strong {
+      color: #fff;
+      font-weight: 600;
+    }
+
+    /* Scroll Prompt (Fades out when scrolling) */
+    .scroll-indicator {
+      position: fixed;
+      bottom: 32px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 10;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      pointer-events: none;
+      transition: opacity 0.4s ease, transform 0.4s ease;
+    }
+
+    .scroll-indicator.hidden {
+      opacity: 0;
+      transform: translate(-50%, 15px);
+    }
+
+    .scroll-pill {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: #fff;
+      background: rgba(255, 255, 255, 0.08);
+      backdrop-filter: blur(16px);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      padding: 8px 18px;
+      border-radius: 30px;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+    }
+
+    .scroll-arrow {
+      width: 16px;
+      height: 16px;
+      border-right: 2px solid var(--accent);
+      border-bottom: 2px solid var(--accent);
+      transform: rotate(45deg);
+      animation: bounce 1.8s infinite ease-in-out;
+    }
+
+    @keyframes bounce {
+      0%, 100% { transform: translateY(0) rotate(45deg); opacity: 0.6; }
+      50% { transform: translateY(6px) rotate(45deg); opacity: 1; }
+    }
+
+    /* Preloader Overlay */
+    .loader-overlay {
+      position: fixed;
+      inset: 0;
+      background: #07080a;
+      z-index: 100;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+      transition: opacity 0.6s ease, visibility 0.6s ease;
+    }
+
+    .loader-overlay.fade-out {
+      opacity: 0;
+      visibility: hidden;
+    }
+
+    .loader-bar-bg {
+      width: 240px;
+      height: 4px;
+      background: rgba(255, 255, 255, 0.1);
+      border-radius: 2px;
+      overflow: hidden;
+    }
+
+    .loader-bar-fill {
+      width: 0%;
+      height: 100%;
+      background: var(--accent);
+      box-shadow: 0 0 12px var(--accent-glow);
+      transition: width 0.1s ease;
+    }
+
+    .loader-text {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--text-muted);
+      letter-spacing: 0.08em;
+    }
+
+    /* Tall Scroll Track (Drives the animation) */
+    .scroll-track {
+      position: relative;
+      height: 500vh; /* 5x viewport height gives luxurious slow-motion scrubbing */
+      z-index: 5;
+      pointer-events: none;
+    }
+
+    /* Scrollytelling Story Cards Pinned Along the Journey */
+    .story-section {
+      position: absolute;
+      width: 100%;
+      max-width: 1200px;
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 0 32px;
+      display: flex;
+      pointer-events: auto;
+    }
+
+    /* Section Placements along track */
+    .section-1 { top: 5vh; justify-content: flex-start; }
+    .section-2 { top: 125vh; justify-content: flex-end; }
+    .section-3 { top: 250vh; justify-content: flex-start; }
+    .section-4 { top: 380vh; justify-content: flex-end; }
+
+    .story-card {
+      max-width: 420px;
+      background: var(--card-bg);
+      backdrop-filter: blur(24px);
+      -webkit-backdrop-filter: blur(24px);
+      border: 1px solid var(--card-border);
+      border-radius: 16px;
+      padding: 24px 28px;
+      box-shadow: 0 20px 48px -12px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(255, 255, 255, 0.05);
+      transition: transform 0.3s ease, border-color 0.3s ease;
+    }
+
+    .story-card:hover {
+      border-color: rgba(245, 158, 11, 0.4);
+      transform: translateY(-2px);
+    }
+
+    .step-tag {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      letter-spacing: 0.12em;
+      color: var(--accent);
+      text-transform: uppercase;
+      margin-bottom: 6px;
+      font-weight: 600;
+    }
+
+    .story-card h2 {
+      font-size: 22px;
+      font-weight: 600;
+      color: #fff;
+      margin-bottom: 10px;
+      letter-spacing: -0.01em;
+    }
+
+    .story-card p {
+      font-size: 14px;
+      line-height: 1.6;
+      color: var(--text-muted);
+    }
+
+    .feature-list {
+      margin-top: 14px;
+      padding-top: 14px;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: rgba(255, 255, 255, 0.8);
+    }
+
+    .feature-list li {
+      list-style: none;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .feature-list li::before {
+      content: "•";
+      color: var(--accent);
+      font-size: 14px;
+    }
+
+    /* Outro Footer Card at the End of Scroll */
+    .outro-card {
+      position: absolute;
+      bottom: 5vh;
+      left: 50%;
+      transform: translateX(-50%);
+      width: calc(100% - 64px);
+      max-width: 800px;
+      background: var(--card-bg);
+      backdrop-filter: blur(24px);
+      border: 1px solid var(--card-border);
+      border-radius: 16px;
+      padding: 28px 36px;
+      text-align: center;
+      pointer-events: auto;
+    }
+
+    .outro-card h3 {
+      font-size: 20px;
+      color: #fff;
+      margin-bottom: 8px;
+    }
+
+    .outro-card p {
+      font-size: 14px;
+      color: var(--text-muted);
+      margin-bottom: 18px;
+    }
+
+    .cta-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--accent);
+      color: #000;
+      font-weight: 600;
+      font-size: 13px;
+      padding: 10px 22px;
+      border-radius: 999px;
+      text-decoration: none;
+      border: none;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .cta-btn:hover {
+      background: #fbbf24;
+      transform: scale(1.03);
+    }
+
+    /* Progress Track Rail on Right Edge */
+    .progress-rail {
+      position: fixed;
+      right: 20px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 3px;
+      height: 180px;
+      background: rgba(255, 255, 255, 0.1);
+      border-radius: 2px;
+      z-index: 10;
+      pointer-events: none;
+    }
+
+    .progress-bar {
+      width: 100%;
+      height: 0%;
+      background: var(--accent);
+      border-radius: 2px;
+      box-shadow: 0 0 10px var(--accent-glow);
+      transition: height 0.05s linear;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Preloader Screen -->
+  <div class="loader-overlay" id="loader">
+    <div class="badge">Apple Keynote Precision</div>
+    <div class="loader-bar-bg">
+      <div class="loader-bar-fill" id="loaderFill"></div>
+    </div>
+    <div class="loader-text" id="loaderText">PRELOADING 96 ULTRA-HD FRAMES (0%)</div>
+  </div>
+
+  <!-- Persistent Header HUD -->
+  <header class="header-hud">
+    <div class="brand">
+      <span class="badge">Interactive Scrollytelling</span>
+      <h1 class="title">Autonomous Robotic Rover</h1>
+    </div>
+    <div class="status-hud">
+      <span>FRAME: <strong id="hudFrame">01 / 96</strong></span>
+      <span>EXPLODED: <strong id="hudPercent">0%</strong></span>
+    </div>
+  </header>
+
+  <!-- Scroll Down Indicator (Fades out when scrolled) -->
+  <div class="scroll-indicator" id="scrollIndicator">
+    <div class="scroll-pill">Scroll Down to Disassemble</div>
+    <div class="scroll-arrow"></div>
+  </div>
+
+  <!-- Right Progress Rail -->
+  <div class="progress-rail">
+    <div class="progress-bar" id="progressBar"></div>
+  </div>
+
+  <!-- Fixed Canvas Viewport -->
+  <div class="viewport-container">
+    <div class="ambient-glow"></div>
+    <canvas id="roverCanvas"></canvas>
+  </div>
+
+  <!-- Tall Scroll Track Driving the Animation -->
+  <div class="scroll-track">
+
+    <!-- Act 1: Hero Stance -->
+    <div class="story-section section-1">
+      <div class="story-card">
+        <div class="step-tag">01 / The Hero Stance</div>
+        <h2>Heroic Fully Assembled Machine</h2>
+        <p>Open on the compact robotic rover in a heroic three-quarter view. Deep black studio background with soft rim lighting outlining the high-traction yellow tires, white CP PLUS camera dome, and PCB edges.</p>
+        <ul class="feature-list">
+          <li>Shallow depth of field (85mm luxury look)</li>
+          <li>Obsidian studio black pedestal</li>
+          <li>Dual-layer acrylic structural chassis</li>
+        </ul>
+      </div>
+    </div>
+
+    <!-- Act 2: Chassis Separation -->
+    <div class="story-section section-2">
+      <div class="story-card">
+        <div class="step-tag">02 / Mechanical Decoupling</div>
+        <h2>Chassis Separation & Axle Drift</h2>
+        <p>In zero-gravity slow motion, upper and lower structural plates separate vertically. The four yellow wheels drift laterally outward as DC gear motors slide off their mounting axles.</p>
+        <ul class="feature-list">
+          <li>4x High-traction yellow wheels</li>
+          <li>Dual DC gear drive motors</li>
+          <li>Harmonic zero-g weightless drift</li>
+        </ul>
+      </div>
+    </div>
+
+    <!-- Act 3: Compute & Sensor Stack -->
+    <div class="story-section section-3">
+      <div class="story-card">
+        <div class="step-tag">03 / Precision Stratification</div>
+        <h2>Compute, Motor Shield & Vision</h2>
+        <p>The Raspberry Pi 4 Model B and SmartElex RLS06 motor control board hover in vertical stratification. Above them, the HC-SR04 ultrasonic rangefinder and camera dome elevate smoothly.</p>
+        <ul class="feature-list">
+          <li>Raspberry Pi 4 Model B SBC</li>
+          <li>SmartElex RLS06 Dual DC Motor Driver</li>
+          <li>HC-SR04 Ultrasonic Distance Sensor</li>
+          <li>CP PLUS Pan-Tilt Dome Camera</li>
+        </ul>
+      </div>
+    </div>
+
+    <!-- Act 4: Suspended Exploded Hold -->
+    <div class="story-section section-4">
+      <div class="story-card">
+        <div class="step-tag">04 / Zero-G Exploded Perfection</div>
+        <h2>Hovering Fasteners & Wiring</h2>
+        <p>Every component floats precisely spaced in mid-air. Hexagonal brass standoffs and M3 screws form a tidy vertical column, while jumper ribbon wires unfurl gently in suspended balance.</p>
+        <ul class="feature-list">
+          <li>Brass standoffs & precision M3 screws</li>
+          <li>Controlled specular highlights on matte PCB</li>
+          <li>Full exploded engineering layout</li>
+        </ul>
+      </div>
+    </div>
+
+    <!-- Outro Reset Card -->
+    <div class="outro-card">
+      <h3>Fully Exploded Architecture Reached</h3>
+      <p>Scroll up to reassemble the machine back into its heroic assembled state, or explore individual layers at your own pace.</p>
+      <button class="cta-btn" onclick="window.scrollTo({top: 0, behavior: 'smooth'})">
+        ↑ Reassemble to Hero Stance
+      </button>
+    </div>
+
+  </div>
+
+  <script>
+    const TOTAL_FRAMES = 96;
+    const canvas = document.getElementById('roverCanvas');
+    const ctx = canvas.getContext('2d');
+    const scrollTrack = document.querySelector('.scroll-track');
+    const scrollIndicator = document.getElementById('scrollIndicator');
+    const progressBar = document.getElementById('progressBar');
+    const hudFrame = document.getElementById('hudFrame');
+    const hudPercent = document.getElementById('hudPercent');
+    const loader = document.getElementById('loader');
+    const loaderFill = document.getElementById('loaderFill');
+    const loaderText = document.getElementById('loaderText');
+
+    const images = [];
+    let loadedCount = 0;
+    let targetFrame = 0;
+    let currentFrame = 0;
+    let lastDrawnFrame = -1;
+
+    // Zero-padded filename generator: frame_0001.jpg to frame_0096.jpg
+    function getFrameUrl(index) {
+      const num = String(index + 1).padStart(4, '0');
+      return `cleaned_unique_frames/frame_${num}.jpg`;
+    }
+
+    // Preload all 96 clean frames into memory
+    for (let i = 0; i < TOTAL_FRAMES; i++) {
+      const img = new Image();
+      img.src = getFrameUrl(i);
+      img.onload = () => {
+        loadedCount++;
+        const pct = Math.round((loadedCount / TOTAL_FRAMES) * 100);
+        loaderFill.style.width = pct + '%';
+        loaderText.textContent = `PRELOADING 96 ULTRA-HD FRAMES (${pct}%)`;
+
+        // Render first frame immediately once available
+        if (i === 0) {
+          drawFrame(0);
+        }
+
+        if (loadedCount === TOTAL_FRAMES) {
+          setTimeout(() => {
+            loader.classList.add('fade-out');
+          }, 200);
+        }
+      };
+      images.push(img);
+    }
+
+    // Canvas resize matching display pixel density (Retina/High-DPI sharp)
+    function resizeCanvas() {
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = window.innerWidth * dpr;
+      canvas.height = window.innerHeight * dpr;
+      drawFrame(Math.round(currentFrame));
+    }
+
+    window.addEventListener('resize', resizeCanvas);
+
+    // Draw frame centered with aspect ratio contain
+    function drawFrame(idx) {
+      idx = Math.max(0, Math.min(TOTAL_FRAMES - 1, idx));
+      const img = images[idx];
+      if (!img || !img.complete || img.naturalWidth === 0) return;
+
+      const cw = canvas.width;
+      const ch = canvas.height;
+
+      // Pure deep black background
+      ctx.fillStyle = '#07080a';
+      ctx.fillRect(0, 0, cw, ch);
+
+      const imgAspect = img.naturalWidth / img.naturalHeight;
+      const canvasAspect = cw / ch;
+
+      let drawW, drawH, drawX, drawY;
+      if (canvasAspect > imgAspect) {
+        drawH = ch;
+        drawW = ch * imgAspect;
+        drawX = (cw - drawW) / 2;
+        drawY = 0;
+      } else {
+        drawW = cw;
+        drawH = cw / imgAspect;
+        drawX = 0;
+        drawY = (ch - drawH) / 2;
+      }
+
+      ctx.drawImage(img, drawX, drawY, drawW, drawH);
+    }
+
+    // Scroll progress handler
+    function onScroll() {
+      const maxScroll = scrollTrack.offsetHeight - window.innerHeight;
+      const scrolled = window.pageYOffset || document.documentElement.scrollTop;
+      const progress = Math.max(0, Math.min(1, scrolled / maxScroll));
+
+      // Calculate target frame
+      targetFrame = progress * (TOTAL_FRAMES - 1);
+
+      // Update right rail progress bar
+      progressBar.style.height = (progress * 100) + '%';
+
+      // Hide scroll indicator once user begins scrolling
+      if (scrolled > 50) {
+        scrollIndicator.classList.add('hidden');
+      } else {
+        scrollIndicator.classList.remove('hidden');
+      }
+    }
+
+    window.addEventListener('scroll', onScroll, { passive: true });
+
+    // Smooth momentum animation loop (Apple-grade lerp)
+    function renderLoop() {
+      // Lerp smoothing (0.16 = buttery weighted momentum)
+      currentFrame += (targetFrame - currentFrame) * 0.16;
+
+      const rounded = Math.round(currentFrame);
+      if (rounded !== lastDrawnFrame) {
+        drawFrame(rounded);
+        lastDrawnFrame = rounded;
+
+        // Update HUD
+        const frameNum = String(rounded + 1).padStart(2, '0');
+        const pct = Math.round((rounded / (TOTAL_FRAMES - 1)) * 100);
+        hudFrame.textContent = `${frameNum} / ${TOTAL_FRAMES}`;
+        hudPercent.textContent = `${pct}%`;
+      }
+
+      requestAnimationFrame(renderLoop);
+    }
+
+    // Initialize
+    resizeCanvas();
+    onScroll();
+    requestAnimationFrame(renderLoop);
+  </script>
+</body>
+</html>

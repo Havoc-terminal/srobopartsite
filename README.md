@@ -1,5 +1,5 @@
 # 4WD Autonomous Rover — Interactive Exploded View
-
+(https://havoc-terminal.github.io/srobopartsite/)
 Scroll-driven interactive hardware showcase for my 4WD autonomous robotic rover build. Scrolling down disassembles the full 96-frame 1080p sequence layer by layer, while scrolling up reassembles it.
 
 ## Hardware Stack
